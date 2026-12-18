@@ -1,0 +1,12 @@
+{
+  "name": "shack-night",
+  "version": "1.0.0",
+  "description": "Party games for a hostel common room: one big screen, phones as controllers.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "sync": "node sync.js"
+  },
+  "engines": { "node": ">=18" },
+  "private": true
+}

@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shack Rush</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; overflow: hidden; }
+  body { font-family: "Avenir Next", "Trebuchet MS", system-ui, sans-serif; background: #12324a; color: #fff; display: flex; }
+  #main { position: relative; flex: 1; overflow: hidden; background: linear-gradient(180deg, #ffcf7a 0, #f6b65a 100%); color: #3b2a10; display: flex; flex-direction: column; }
+  #main.lost { animation: lost .5s; } #main.swap { animation: swap .6s; }
+  @keyframes lost { 30% { background: #d7263d; } }
+  @keyframes swap { 30% { background: #ffe94d; } }
+  #top { display: flex; align-items: center; gap: 3vw; padding: 18px 28px; font-weight: 900; font-size: clamp(20px, 2.8vw, 44px); }
+  #top .grow { flex: 1; }
+  #day small { font-size: .5em; opacity: .7; margin-left: 10px; }
+  #swapIn { font-size: .6em; background: rgba(255,255,255,.6); padding: 6px 16px; border-radius: 99px; }
+  #swapIn.soon { background: #ffe94d; animation: blink .4s infinite alternate; }
+  @keyframes blink { to { transform: scale(1.08); } }
+  #orders { flex: 1; display: flex; flex-wrap: wrap; gap: 2vw; padding: 0 28px; align-content: flex-start; justify-content: center; }
+  .order { background: #fff; border-radius: 24px; padding: 18px 22px; min-width: 22%; box-shadow: 0 8px 0 rgba(0,0,0,.12); }
+  .order h3 { font-size: clamp(16px, 2vw, 30px); margin-bottom: 10px; }
+  .order .ings { display: flex; gap: 10px; font-size: clamp(34px, 5.2vw, 84px); line-height: 1.1; }
+  .order .ings span { position: relative; }
+  .order .ings .done { opacity: .25; }
+  .order .ings .done::after { content: '✔'; position: absolute; inset: 0; display: grid; place-items: center; font-size: .6em; color: #0a8a3f; opacity: 4; }
+  .bar { height: 14px; border-radius: 9px; background: #eee; margin-top: 12px; overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 9px; }
+  .order.hot { animation: shake .3s linear infinite; }
+  @keyframes shake { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+  #toast { height: 9vh; text-align: center; font-weight: 900; font-size: clamp(20px, 3.4vw, 54px); }
+  #toast.ok { color: #0a8a3f; } #toast.lost { color: #b3001b; } #toast.day, #toast.swap { color: #7b4bd1; }
+  #crew { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; padding: 10px 24px 18px; max-height: 22vh; overflow: hidden; }
+  .chip { background: rgba(255,255,255,.9); color: #23323d; font-weight: 800; font-size: clamp(13px, 1.4vw, 20px); padding: 4px 12px; border-radius: 99px; white-space: nowrap; }
+  .chip i { display: inline-block; width: .8em; height: .8em; border-radius: 50%; margin-right: 6px; }
+  .chip.off { opacity: .35; } .chip.lock { background: #ffc2c9; }
+  #lobby { flex: 1; display: grid; place-items: center; text-align: center; font-weight: 900; font-size: clamp(26px, 4vw, 64px); padding: 0 6%; }
+  #lobby small { display: block; font-size: .45em; font-weight: 700; opacity: .75; margin-top: 14px; }
+
+  #card { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(18,50,74,.75); z-index: 5; }
+  #card > div { background: #fff; color: #12324a; border-radius: 28px; padding: 30px 48px; max-width: 86%; min-width: 46%; text-align: center; }
+  #card small { font-size: 2.2vh; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #ff7a3d; }
+  #card h1 { font-size: 8vh; line-height: 1.1; margin: 6px 0 12px; }
+  #card p { font-size: 3.2vh; line-height: 1.35; max-width: 26em; margin: 0 auto; }
+  #card .count { font-size: 9vh; font-weight: 900; margin-top: 10px; color: #ff7a3d; }
+  #card .aw { display: flex; gap: 18px; justify-content: center; margin-top: 18px; }
+  #card .aw div { background: #f3f6f8; border-radius: 18px; padding: 12px 18px; font-size: 2.4vh; font-weight: 700; }
+  #card .aw b { display: block; font-size: 3vh; }
+
+  aside { width: 300px; padding: 22px; display: flex; flex-direction: column; gap: 14px; background: #12324a; }
+  aside h2 { font-size: 30px; font-weight: 900; }
+  #qr { background: #fff; border-radius: 16px; padding: 10px; }
+  #qr img { width: 100%; display: block; image-rendering: pixelated; }
+  #url { font-size: 15px; word-break: break-all; opacity: .85; }
+  #best { font-size: 20px; font-weight: 800; }
+  aside p { font-size: 15px; line-height: 1.4; opacity: .8; flex: 1; }
+  button { font: inherit; font-weight: 900; font-size: 20px; padding: 14px; border: 0; border-radius: 14px; background: #ff7a3d; color: #fff; cursor: pointer; }
+  button:disabled { opacity: .4; }
+</style>
+</head>
+<body>
+<div id="main">
+  <div id="top"><div id="day"></div><div id="lives"></div><div class="grow"></div><div id="swapIn"></div><div id="score"></div></div>
+  <div id="lobby"></div>
+  <div id="orders"></div>
+  <div id="toast"></div>
+  <div id="crew"></div>
+  <div id="card"><div></div></div>
+</div>
+<aside>
+  <h2>🍤 Shack Rush</h2>
+  <div id="qr"></div>
+  <div><b>Scan to join</b><div id="url"></div></div>
+  <button id="start">▶ Open the shack (space)</button>
+  <div id="best"></div>
+  <p>Orders show what they need. Your phone holds a few ingredients. Shout to find who has the rest!</p>
+</aside>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const col = h => `hsl(${h} 78% 46%)`;
+let ING = [];
+
+let ac;
+const wake = () => { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); };
+function beep(f, d = .15, type = 'square', vol = .12, at = 0) {
+  if (!ac) return;
+  const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at;
+  o.type = type; o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + d);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d);
+}
+const SOUND = {
+  ok: () => { beep(784, .12, 'triangle', .15); beep(1047, .25, 'triangle', .15, .1); },
+  lost: () => beep(140, .5, 'sawtooth', .18),
+  swap: () => { beep(500, .1); beep(700, .1, 'square', .12, .1); beep(500, .1, 'square', .12, .2); },
+  day: () => [523, 659, 784, 1047].forEach((f, i) => beep(f, .22, 'triangle', .15, i * .12)),
+};
+
+const start = () => { wake(); fetch('start', { method: 'POST', body: '{}' }); };
+$('start').onclick = start;
+addEventListener('keydown', e => { if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); start(); } });
+addEventListener('pointerdown', wake);
+
+fetch('info').then(r => r.json()).then(({ url, ing }) => {
+  ING = ing; $('url').textContent = url;
+  try { const q = qrcode(0, 'M'); q.addData(url); q.make(); $('qr').innerHTML = q.createImgTag(8, 8); }
+  catch { $('qr').innerHTML = '<p style="color:#12324a;padding:12px">Open the address below on your phone</p>'; }
+});
+
+let prev = { phase: '', ev: 0, sec: -1 }, toastAt = 0;
+
+function render(s) {
+  const g = s.g, on = s.players.filter(p => p.on), n = on.length, sec = Math.ceil(s.left / 1000);
+  const playing = s.phase === 'play';
+  $('lobby').style.display = playing ? 'none' : 'grid';
+  $('orders').style.display = playing ? 'flex' : 'none';
+  $('lobby').innerHTML = !n ? 'Scan the code to join 👉' : `${n} cook${n > 1 ? 's' : ''} in the kitchen<small>Press space, or tap Start on any phone</small>`;
+
+  $('day').innerHTML = g ? `Day ${g.day}<small>${g.dayServed}/${g.dayGoal} orders</small>` : '';
+  $('lives').textContent = g ? '❤️'.repeat(Math.max(0, g.lives)) + '🖤'.repeat(Math.max(0, 3 - g.lives)) : '';
+  $('score').textContent = g ? '₹' + g.score : '';
+  const sw = $('swapIn');
+  sw.style.display = playing ? '' : 'none';
+  if (playing) { const t = Math.ceil(g.swapIn / 1000); sw.textContent = `🔀 hands swap in ${t}s`; sw.className = t <= 3 ? 'soon' : ''; }
+
+  if (playing) {
+    $('orders').innerHTML = g.orders.map(o => `<div class="order${o.frac < .25 ? ' hot' : ''}"><h3>${esc(o.name)}</h3>
+      <div class="ings">${o.ings.map((x, i) => `<span class="${o.done[i] ? 'done' : ''}">${ING[x] || '?'}</span>`).join('')}</div>
+      <div class="bar"><i style="width:${o.frac * 100}%;background:${o.frac > .5 ? '#1faa59' : o.frac > .25 ? '#ff9d00' : '#d7263d'}"></i></div></div>`).join('');
+  }
+  $('crew').innerHTML = (playing ? s.players.filter(p => p.on || p.adds) : on).map(p =>
+    `<span class="chip${p.on ? '' : ' off'}${p.lock ? ' lock' : ''}"><i style="background:${col(p.hue)}"></i>${esc(p.name)}${p.lock ? ' 🔒' : p.adds ? ' ' + p.adds : ''}</span>`).join('');
+
+  // events: toast, flash, sound
+  if (g && g.ev.n !== prev.ev) {
+    if (g.ev.n > 0 && prev.ev !== -1) {
+      const t = $('toast'); t.textContent = g.ev.text; t.className = g.ev.kind; toastAt = Date.now();
+      (SOUND[g.ev.kind] || (() => {}))();
+      if (g.ev.kind === 'lost' || g.ev.kind === 'swap') {
+        const m = $('main'); m.classList.remove('lost', 'swap'); void m.offsetWidth; m.classList.add(g.ev.kind);
+      }
+    }
+    prev.ev = g.ev.n;
+  }
+  if (!playing || Date.now() - toastAt > 2500) $('toast').textContent = '';
+  if (!g) prev.ev = 0;
+
+  // cards
+  let html = '';
+  if (s.phase === 'intro') {
+    html = `<small>${n} cook${n > 1 ? 's' : ''} · 3 lives</small><h1>Shack Rush</h1>
+      <p>Orders appear up here. Your phone holds a few ingredients — tap one when an order needs it. Shout to find who has the rest! A wrong tap locks you for 2 seconds.</p>
+      <div class="count">${sec <= 3 ? sec : '&nbsp;'}</div>`;
+  } else if (s.phase === 'over' && s.summary) {
+    const m = s.summary;
+    html = `<small>${m.record ? '🎉 New record tonight!' : 'Shack closed'}</small><h1>₹${m.score} in tips</h1>
+      <p>Reached day ${m.day} · ${m.served} orders served · best tonight ₹${m.best}</p>
+      <div class="aw">${m.awards.map(a => `<div>${a.title}<b style="color:${col(a.hue)}">${esc(a.name)}</b>${a.n} ${a.what}</div>`).join('')}</div>
+      <p style="margin-top:16px">Press space to go again</p>`;
+  }
+  $('card').style.display = html ? 'flex' : 'none';
+  if (html) $('card').firstElementChild.innerHTML = html;
+
+  $('start').disabled = (s.phase !== 'lobby' && s.phase !== 'over') || !n;
+  $('best').textContent = s.best ? `Best tonight: ₹${s.best}` : '';
+
+  if (s.phase === 'intro' && sec !== prev.sec && sec <= 3) beep(440, .12);
+  if (playing && prev.phase === 'intro') beep(880, .4);
+  if (s.phase === 'over' && prev.phase === 'play') SOUND.day();
+  prev.phase = s.phase; prev.sec = sec;
+}
+
+new EventSource('events').onmessage = e => render(JSON.parse(e.data));
+// ---- pause and stop (buttons under Start, or keys P and Esc) ----
+{
+  const call = u => fetch(u, { method: 'POST', body: '{}' });
+  const mk = (fn) => { const b = document.createElement('button'); b.onclick = fn; b.style.background = '#2a5673'; $('start').after(b); return b; };
+  const stopB = mk(() => { if (confirm('Stop this game and go back to the lobby?')) call('stop'); });
+  const pauseB = mk(() => call('pause'));
+  stopB.textContent = '⏹ Stop (esc)';
+  const ov = document.createElement('div');
+  ov.textContent = '⏸ Paused';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;pointer-events:none;background:rgba(18,50,74,.8);color:#fff;font-size:14vh;font-weight:900';
+  document.body.appendChild(ov);
+  addEventListener('keydown', e => { if (e.code === 'KeyP') pauseB.click(); else if (e.code === 'Escape') stopB.click(); });
+  const render0 = render;
+  render = s => {
+    ov.style.display = s.paused ? 'flex' : 'none';
+    pauseB.textContent = s.paused ? '▶ Resume (P)' : '⏸ Pause (P)';
+    pauseB.disabled = stopB.disabled = s.phase === 'lobby';
+    render0(s);
+  };
+}
+</script>
+</body>
+</html>

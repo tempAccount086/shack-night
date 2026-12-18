@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shack Night</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: "Avenir Next", "Trebuchet MS", system-ui, sans-serif; background: #12324a; color: #fff; min-height: 100vh;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 32px 16px; gap: 28px; }
+  h1 { font-size: clamp(36px, 7vw, 72px); font-weight: 900; }
+  p.lead { font-size: clamp(16px, 2.2vw, 22px); opacity: .85; text-align: center; max-width: 34em; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; width: 100%; max-width: 980px; }
+  a.card { display: block; text-decoration: none; color: #12324a; background: #fff; border-radius: 24px; padding: 26px; transition: transform .1s; }
+  a.card:hover { transform: translateY(-4px); }
+  .card .e { font-size: 54px; }
+  .card h2 { font-size: 28px; margin: 8px 0 6px; }
+  .card p { font-size: 16px; line-height: 1.4; opacity: .8; }
+  .card b { display: inline-block; margin-top: 14px; background: #ff7a3d; color: #fff; padding: 10px 16px; border-radius: 12px; }
+</style>
+</head>
+<body>
+<h1>🦀 Shack Night</h1>
+<p class="lead">Open a game on the big screen. Everyone else scans the QR code it shows and plays from their phone.</p>
+<div class="grid">
+  <a class="card" href="games/"><div class="e">🏁</div><h2>Shack Games</h2><p>Six-round tournament: race, timing, dodging, tug of war and memory. About six minutes.</p><b>Open big screen</b></a>
+  <a class="card" href="rush/"><div class="e">🍤</div><h2>Shack Rush</h2><p>The whole room runs a beach shack together. Shout for ingredients before customers walk out.</p><b>Open big screen</b></a>
+  <a class="card" href="spill/"><div class="e">🍹</div><h2>Don't Spill</h2><p>Your phone is a tray of drinks. Do the dares without tilting it. Last tray standing wins.</p><b>Open big screen</b></a>
+</div>
+</body>
+</html>

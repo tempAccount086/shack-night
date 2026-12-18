@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Shack Games</title>
+<style>
+  * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+  body { font-family: "Avenir Next", "Trebuchet MS", system-ui, sans-serif; background: #12324a; color: #fff;
+    display: flex; flex-direction: column; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  header { display: flex; align-items: center; gap: 10px; padding: 12px 16px; }
+  #dot { width: 28px; height: 28px; border-radius: 50%; flex: none; }
+  #name { font-size: 22px; font-weight: 900; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #name small { font-weight: 500; opacity: .6; font-size: 13px; margin-left: 6px; }
+  #pts { font-size: 18px; font-weight: 800; }
+  #hint { text-align: center; font-size: 18px; font-weight: 700; padding: 0 16px; min-height: 24px; }
+  .ctl { flex: 1; margin: 12px 16px 16px; touch-action: none; }
+  #pad { border-radius: 32px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    padding: 20px; background: #2a5673; transition: background .12s, transform .05s; }
+  #pad.hit { transform: scale(.97); }
+  #pad.go { background: #1faa59; } #pad.warn { background: #ff9d00; } #pad.wave { background: #d7263d; }
+  #pad.stun { background: #6b1420; animation: shake .25s linear infinite; }
+  #pad.done { background: #7b4bd1; } #pad.bad { background: #6b1420; }
+  #pad.t0 { background: #f08a24; } #pad.t1 { background: #15a38d; }
+  @keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+  #msg { font-size: 12vw; font-weight: 900; line-height: 1.05; }
+  #sub { font-size: 5vw; font-weight: 600; opacity: .92; margin-top: 14px; line-height: 1.3; }
+  #lanes, #grid { display: none; gap: 12px; }
+  #lanes button, #grid button { font: inherit; font-weight: 900; border: 0; border-radius: 26px; background: #2a5673; color: #fff; touch-action: none; }
+  #lanes button { flex: 1; font-size: 7vw; }
+  #lanes button.on { background: #ffd400; color: #23323d; }
+  #grid { grid-template-columns: 1fr 1fr; }
+  #grid button { font-size: 18vw; }
+  #grid button:active, #lanes button:active { transform: scale(.96); }
+  #start { margin: 0 16px 16px; padding: 18px; font: inherit; font-size: 22px; font-weight: 900; border: 0; border-radius: 18px; background: #ff7a3d; color: #fff; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header><div id="dot"></div><div id="name">Joining…</div><div id="pts"></div></header>
+<div id="hint"></div>
+<div id="pad" class="ctl"><div id="msg">🦀</div><div id="sub"></div></div>
+<div id="lanes" class="ctl"><button data-v="0">◀<br>LEFT</button><button data-v="1">MID</button><button data-v="2">▶<br>RIGHT</button></div>
+<div id="grid" class="ctl"><button data-v="0">🥥</button><button data-v="1">🍤</button><button data-v="2">🍺</button><button data-v="3">🌶️</button></div>
+<button id="start" hidden>▶ Start the games</button>
+<script>
+const $ = i => document.getElementById(i);
+const post = (u, o) => fetch(u, { method: 'POST', body: JSON.stringify(o), keepalive: true }).catch(() => ({}));
+const ord = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) ? 0 : n % 10] || 'th');
+const TEAMS = ['🥭 Team Mangoes', '🥥 Team Coconuts'];
+
+let id;
+try { id = localStorage.getItem('crabId'); } catch {}
+if (!/^[a-z0-9]{6,24}$/.test(id || '')) { id = Math.random().toString(36).slice(2, 12).padEnd(8, '0'); try { localStorage.setItem('crabId', id); } catch {} }
+
+let es, joining = false, pending = 0, mode = 'tap', lastKey = '', myLane = -1;
+async function join() {
+  if (joining) return;
+  joining = true;
+  const r = await post('join', { id });
+  if (r.ok) { if (es) es.close(); es = new EventSource('events?id=' + id); es.onmessage = e => view(JSON.parse(e.data)); }
+  else if (r.status === 503) $('msg').textContent = 'Room is full';
+  else $('sub').textContent = 'Reconnecting…';
+  setTimeout(() => { joining = false; }, 1500);
+}
+join();
+
+const pad = $('pad');
+pad.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (mode === 'stop') post('act', { id, k: 'stop' });      // sent at once: timing matters
+  else if (mode === 'tap') pending++;
+  pad.classList.add('hit'); setTimeout(() => pad.classList.remove('hit'), 60);
+});
+setInterval(() => { if (pending) { post('act', { id, k: 'tap', n: Math.min(pending, 4) }); pending = 0; } }, 80);
+for (const [box, k] of [['lanes', 'lane'], ['grid', 'btn']]) {
+  $(box).addEventListener('pointerdown', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    e.preventDefault();
+    const v = +b.dataset.v;
+    if (k === 'lane') { myLane = v; paintLane(v); }
+    post('act', { id, k, v });
+  });
+}
+const paintLane = v => $('lanes').querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i === v));
+addEventListener('contextmenu', e => e.preventDefault());
+
+$('start').onclick = () => post('start', {});
+$('name').onclick = () => {
+  const n = prompt('Name your crab (14 letters max)');
+  if (n && n.trim()) post('name', { id, name: n });
+};
+
+function view(s) {
+  const me = s.players.find(p => p.id === id);
+  if (!me) return join();                       // server restarted: rejoin with the same id
+  const c = `hsl(${me.hue} 78% 46%)`;
+  $('dot').style.background = c;
+  $('name').textContent = me.name; $('name').insertAdjacentHTML('beforeend', '<small>✎</small>');
+  const place = 1 + s.players.filter(p => p.total > me.total).length;
+  const idle = s.phase === 'lobby' || s.phase === 'final';
+  $('pts').textContent = s.phase === 'lobby' ? (me.wins ? '👑 ' + me.wins : '') : me.total + ' pts';
+  $('start').hidden = !idle;
+  $('start').textContent = s.phase === 'final' ? '▶ Play again' : '▶ Start the games';
+
+  const g = s.g, G = s.game, sec = Math.ceil(s.left / 1000);
+  let show = 'pad', cls = '', msg = '', sub = '', hint = '', bg = '';
+  mode = 'none';
+  if (s.phase === 'lobby') { mode = 'tap'; msg = 'Tap to wiggle'; sub = 'Spot your crab on the big screen'; bg = c; }
+  else if (s.phase === 'final') { cls = 'done'; msg = s.champ === id ? '👑 Champion!' : ord(place) + ' place'; sub = me.total + ' points'; }
+  else if (!me.inR) { msg = 'Round in progress'; sub = "You're in from the next round"; }
+  else if (s.phase === 'intro') {
+    msg = G.name; sub = (G.id === 'tug' ? `You are ${TEAMS[me.team]}. ` : '') + G.how + (sec <= 3 ? `  ${sec}…` : '');
+    if (G.id === 'tug') cls = 't' + me.team;
+  } else if (s.phase === 'results') {
+    cls = 'done'; msg = '+' + me.gain; sub = `${ord(me.grank)} this round · ${ord(place)} overall`;
+  } else if (G.id === 'race') {
+    mode = 'tap';
+    if (me.rank) { mode = 'none'; cls = 'done'; msg = '🏁 ' + ord(me.rank); sub = 'Nice scuttling'; }
+    else if (me.stun) { cls = 'stun'; msg = 'WASHED BACK 💦'; sub = 'Wait for the wave to pass'; }
+    else if (g.sea === 'wave') { cls = 'wave'; msg = 'FREEZE!'; sub = "Don't touch"; }
+    else if (g.sea === 'warn') { cls = 'warn'; msg = 'WAVE COMING'; sub = 'Get ready to stop'; }
+    else { cls = 'go'; msg = 'TAP TAP TAP!'; }
+  } else if (G.id === 'clock') {
+    if (g.stage === 'reveal') {
+      cls = me.diff < 0.3 ? 'go' : 'done';
+      msg = me.t === null ? 'No tap' : me.t.toFixed(2) + ' s'; sub = `Target ${g.target}.0 · off by ${me.diff.toFixed(2)} s`;
+    } else if (me.stopped) { cls = 'done'; msg = 'Locked 🔒'; sub = 'Waiting for the others'; }
+    else { mode = 'stop'; cls = 'warn'; msg = 'STOP ☀️'; sub = `Tap at exactly ${g.target}.0 seconds`; }
+  } else if (G.id === 'dodge') {
+    if (me.out) { cls = 'bad'; msg = '💥 Out!'; sub = 'A cow got you'; }
+    else { show = 'lanes'; hint = 'Pick a lane — dodge the cows'; if (myLane < 0 || lastKey !== 'dodge') myLane = me.lane; paintLane(myLane); }
+  } else if (G.id === 'tug') {
+    cls = 't' + me.team;
+    if (g.stage === 'break') { msg = g.last === me.team ? 'Pull won! 💪' : 'Pull lost'; sub = 'Next pull coming…'; }
+    else { mode = 'tap'; msg = 'PULL!'; sub = TEAMS[me.team]; }
+  } else if (G.id === 'memory') {
+    if (me.st === 'out') { cls = 'bad'; msg = '✖ Out'; sub = `You reached round ${g.r}`; }
+    else if (me.st === 'safe') { cls = 'go'; msg = '✔ Safe!'; sub = 'On to the next round'; }
+    else if (g.stage === 'input') { show = 'grid'; hint = `Tap the order back: ${me.n} of ${g.len}`; }
+    else { msg = '👀'; sub = 'Watch the big screen'; }
+  }
+  lastKey = s.phase === 'play' ? G.id : '';
+
+  for (const k of ['pad', 'lanes', 'grid']) $(k).style.display = k === show ? (k === 'grid' ? 'grid' : 'flex') : 'none';
+  $('hint').textContent = hint;
+  pad.className = 'ctl ' + cls; pad.style.background = bg;
+  $('msg').textContent = msg; $('sub').textContent = sub;
+
+  const buzz = s.phase + (g && g.sea || '') + (g && g.stage || '');
+  if (buzz !== view.buzz && navigator.vibrate && me.inR) {
+    if (g && g.sea === 'warn') navigator.vibrate([60, 60, 60]);
+    else if (g && g.sea === 'wave') navigator.vibrate(250);
+    else if (s.phase === 'play' && view.phase === 'intro') navigator.vibrate(120);
+  }
+  view.buzz = buzz; view.phase = s.phase;
+}
+// ---- paused overlay ----
+{
+  const ov = document.createElement('div');
+  ov.textContent = '⏸ Paused';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:99;display:none;align-items:center;justify-content:center;background:rgba(18,50,74,.94);color:#fff;font-size:12vw;font-weight:900';
+  document.body.appendChild(ov);
+  const view0 = view;
+  view = s => { ov.style.display = s.paused ? 'flex' : 'none'; view0(s); };
+}
+</script>
+</body>
+</html>

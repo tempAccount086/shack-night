@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Don't Spill</title>
+<style>
+  * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+  body { font-family: "Avenir Next", "Trebuchet MS", system-ui, sans-serif; background: #12324a; color: #fff;
+    display: flex; flex-direction: column; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  header { display: flex; align-items: center; gap: 10px; padding: 12px 16px; }
+  #dot { width: 28px; height: 28px; border-radius: 50%; flex: none; }
+  #name { font-size: 22px; font-weight: 900; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #name small { font-weight: 500; opacity: .6; font-size: 13px; margin-left: 6px; }
+  #pts { font-size: 18px; font-weight: 800; }
+  #say { text-align: center; padding: 0 16px; min-height: 84px; }
+  #msg { font-size: 26px; font-weight: 900; line-height: 1.15; }
+  #sub { font-size: 16px; font-weight: 600; opacity: .85; margin-top: 4px; }
+  #meter { height: 16px; margin: 8px 16px 0; border-radius: 9px; background: rgba(255,255,255,.15); overflow: hidden; }
+  #meter i { display: block; height: 100%; width: 0; border-radius: 9px; transition: width .12s linear; }
+  #arena { flex: 1; margin: 12px 16px 16px; border-radius: 32px; background: #2a5673; position: relative; overflow: hidden; touch-action: none; transition: background .15s; }
+  #arena.bad { background: #8a1f2d; }
+  #ring { position: absolute; left: 50%; top: 50%; border: 4px dashed rgba(255,255,255,.6); border-radius: 50%; transform: translate(-50%, -50%); }
+  #bub { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px; border-radius: 50%; background: #ffd400; display: grid; place-items: center; font-size: 30px; }
+  #tdot { position: absolute; width: 96px; height: 96px; margin: -48px; border-radius: 50%; background: #ffd400; display: grid; place-items: center; font-size: 40px; }
+  #heck { flex: 1; margin: 12px 16px 16px; display: none; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+  #heck button { font-size: 15vw; border: 0; border-radius: 24px; background: #2a5673; touch-action: none; }
+  #heck button:active { transform: scale(.94); }
+  #setup { position: fixed; inset: 0; background: #12324a; z-index: 9; display: flex; flex-direction: column; justify-content: center; gap: 16px; padding: 28px; text-align: center; }
+  #setup h1 { font-size: 40px; }
+  #setup p { font-size: 17px; line-height: 1.4; opacity: .9; }
+  .big { font: inherit; font-size: 24px; font-weight: 900; padding: 22px; border: 0; border-radius: 20px; background: #ff7a3d; color: #fff; }
+  .alt { background: #2a5673; font-size: 18px; padding: 16px; }
+  #start { margin: 0 16px 16px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header><div id="dot"></div><div id="name">Joining…</div><div id="pts"></div></header>
+<div id="say"><div id="msg"></div><div id="sub"></div></div>
+<div id="meter"><i></i></div>
+<div id="arena"><div id="ring"></div><div id="bub">🍹</div><div id="tdot" hidden>🍹</div></div>
+<div id="heck"></div>
+<button id="done" class="big" style="margin:0 16px 12px;background:#1faa59" hidden>✓ Done</button>
+<button id="start" class="big" hidden>▶ Start</button>
+<div id="setup">
+  <h1>🍹 Don't Spill</h1>
+  <p>Your phone is a tray of drinks. Hold it flat, do the dares, and don't wobble.</p>
+  <button id="enable" class="big">Enable motion</button>
+  <button id="touch" class="big alt">Play with touch instead</button>
+  <p id="note"></p>
+</div>
+<script>
+const $ = i => document.getElementById(i);
+const post = (u, o) => fetch(u, { method: 'POST', body: JSON.stringify(o), keepalive: true }).catch(() => ({}));
+const ord = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) ? 0 : n % 10] || 'th');
+const HECKLES = ['😂', '👏', '🍺', '🙈', '🔥', '💦'];
+
+let id;
+try { id = localStorage.getItem('trayId'); } catch {}
+if (!/^[a-z0-9]{6,24}$/.test(id || '')) { id = Math.random().toString(36).slice(2, 12).padEnd(8, '0'); try { localStorage.setItem('trayId', id); } catch {} }
+
+let es, joining = false;
+async function join() {
+  if (joining) return;
+  joining = true;
+  const r = await post('join', { id });
+  if (r.ok) { if (es) es.close(); es = new EventSource('events?id=' + id); es.onmessage = e => view(JSON.parse(e.data)); }
+  else if (r.status === 503) $('msg').textContent = 'Room is full';
+  else $('sub').textContent = 'Reconnecting…';
+  setTimeout(() => { joining = false; }, 1500);
+}
+join();
+
+// ---------------------------------------------------------------- input: tilt sensors or touch
+let mode = null;                 // null until chosen · 'tilt' · 'touch'
+let S = { phase: 'lobby', tol: 20, round: 0 }, active = false;   // active: tray is live (lobby practice, rest, dare)
+let tiltS = 0, winMax = 0, roll = 0, bx = 0, by = 0, gotMotion = false;
+
+function onMotion(e) {
+  const a = e.accelerationIncludingGravity;
+  if (!a || a.x === null || a.z === null) return;
+  gotMotion = true;
+  const m = Math.hypot(a.x, a.y, a.z) || 1;
+  const tilt = Math.acos(Math.min(1, Math.abs(a.z) / m)) * 180 / Math.PI;
+  const shake = Math.abs(m - 9.81) * 2.5;                  // jolts spill too
+  tiltS = tiltS * 0.6 + (tilt + shake) * 0.4;
+  winMax = Math.max(winMax, tiltS);
+  roll = Math.atan2(a.x, Math.abs(a.z)) * 180 / Math.PI;
+  const h = Math.hypot(a.x, a.y) || 1;
+  bx = bx * 0.7 + (a.x / h) * 0.3; by = by * 0.7 + (-a.y / h) * 0.3;
+}
+
+function useTouch(why) {
+  mode = 'touch'; $('setup').hidden = true; $('bub').hidden = true; $('ring').hidden = true; $('tdot').hidden = false;
+  if (why) flash(why);
+}
+function useTilt() {
+  addEventListener('devicemotion', onMotion);
+  setTimeout(() => {
+    if (gotMotion) { mode = 'tilt'; $('setup').hidden = true; keepAwake(); }
+    else { removeEventListener('devicemotion', onMotion); useTouch('No motion sensor found — touch mode'); }
+  }, 1200);
+}
+$('enable').onclick = async () => {
+  $('enable').textContent = 'Checking…';
+  if (!window.isSecureContext || !('DeviceMotionEvent' in window)) return useTouch('Motion needs the https address — touch mode');
+  if (typeof DeviceMotionEvent.requestPermission === 'function') {
+    try { if (await DeviceMotionEvent.requestPermission() !== 'granted') return useTouch('Motion not allowed — touch mode'); }
+    catch { return useTouch('Motion not allowed — touch mode'); }
+  }
+  useTilt();
+};
+$('touch').onclick = () => useTouch();
+$('note').textContent = window.isSecureContext
+  ? 'Your phone will ask for permission to read its motion sensor.'
+  : 'This page was opened without https, so the motion sensor is blocked. Scan the code on the big screen (https address) and tap through the "not private" warning: Advanced or Show details, then Proceed or visit this website. Or just play with touch.';
+
+let lock;
+async function keepAwake() { try { lock = await navigator.wakeLock.request('screen'); } catch {} }
+document.addEventListener('visibilitychange', () => { if (mode && document.visibilityState === 'visible') keepAwake(); });
+
+let flashUntil = 0, flashText = '';
+function flash(t) { flashText = t; flashUntil = Date.now() + 3500; }
+
+// touch mode: keep a finger on a drifting dot
+const arena = $('arena');
+let finger = null, th = Math.random() * 6, dx = 0, dy = 0, lastT = performance.now();
+const pt = e => { const r = arena.getBoundingClientRect(); finger = { x: e.clientX - r.left, y: e.clientY - r.top, id: e.pointerId }; };
+arena.addEventListener('pointerdown', e => { e.preventDefault(); if (mode === 'touch') { pt(e); keepAwake(); } });
+arena.addEventListener('pointermove', e => { if (finger && e.pointerId === finger.id) pt(e); });
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) arena.addEventListener(ev, e => { if (finger && e.pointerId === finger.id) finger = null; });
+addEventListener('contextmenu', e => e.preventDefault());
+
+function frame(t) {
+  const dt = Math.min(0.1, (t - lastT) / 1000); lastT = t;
+  const w = arena.clientWidth, h = arena.clientHeight, tol = S.tol || 20;
+  if (mode === 'touch') {
+    const speed = S.phase === 'dare' ? 0.55 + 0.2 * S.round : S.phase === 'lobby' ? 0.4 : 0;
+    th += speed * dt;
+    dx = w / 2 + (w / 2 - 60) * Math.sin(th * 1.3 + 1); dy = h / 2 + (h / 2 - 60) * Math.sin(th * 1.9);
+    $('tdot').style.left = dx + 'px'; $('tdot').style.top = dy + 'px';
+    const dist = finger ? Math.hypot(finger.x - dx, finger.y - dy) : Infinity;
+    const tilt = finger ? Math.min(tol * 3, tol * dist / 52) : tol * 3;   // off the dot = over the allowance
+    tiltS = tilt; winMax = Math.max(winMax, tilt);
+    roll = finger ? Math.max(-45, Math.min(45, (finger.x - dx) / 3)) : 30;
+    arena.classList.toggle('bad', active && tilt > tol);
+  } else if (mode === 'tilt') {
+    const R = Math.min(w, h) * 0.24;                     // ring radius = the allowance
+    $('ring').style.width = $('ring').style.height = (2 * R) + 'px';
+    const d = Math.min(Math.min(w, h) / 2 - 30, R * tiltS / tol);
+    $('bub').style.transform = `translate(${bx * d}px, ${by * d}px)`;
+    arena.classList.toggle('bad', active && tiltS > tol);
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+setInterval(() => {                                       // about 9 updates a second
+  if (!mode || !active) return;
+  post('tilt', { id, t: +winMax.toFixed(1), r: Math.round(roll) });
+  winMax = tiltS;
+}, 110);
+
+$('heck').innerHTML = HECKLES.map((e, i) => `<button data-e="${i}">${e}</button>`).join('');
+$('heck').addEventListener('pointerdown', e => { const b = e.target.closest('button'); if (b) { e.preventDefault(); post('heckle', { id, e: +b.dataset.e }); } });
+$('start').onclick = () => post('start', {});
+$('done').addEventListener('pointerdown', e => { e.preventDefault(); post('done', { id }); });
+$('name').onclick = () => {
+  const n = prompt('Name your tray (14 letters max)');
+  if (n && n.trim()) post('name', { id, name: n });
+};
+
+function view(s) {
+  const me = s.players.find(p => p.id === id);
+  if (!me) return join();                                 // server restarted: rejoin with the same id
+  S = s;
+  const c = `hsl(${me.hue} 78% 46%)`;
+  $('dot').style.background = c;
+  $('name').textContent = me.name; $('name').insertAdjacentHTML('beforeend', '<small>✎</small>');
+  const place = 1 + s.players.filter(p => p.total > me.total).length;
+  const idle = s.phase === 'lobby' || s.phase === 'final';
+  $('pts').textContent = s.phase === 'lobby' ? (me.wins ? '👑 ' + me.wins : '') : me.total + ' pts';
+  $('start').hidden = !idle;
+  $('start').textContent = s.phase === 'final' ? '▶ Play again' : '▶ Start';
+
+  const sec = Math.ceil(s.left / 1000), playing = me.inR && !me.out;
+  const hold = mode === 'touch' ? 'Keep your finger on the drink' : 'Keep the drink inside the ring';
+  let msg = '', sub = '', heck = false;
+  active = s.phase === 'lobby' || (playing && (s.phase === 'rest' || s.phase === 'dare'));
+  if (s.phase === 'lobby') { msg = 'Practice'; sub = hold + (mode === 'tilt' ? ' · sensor on' : mode === 'touch' ? ' · touch mode' : ''); }
+  else if (s.phase === 'final') { msg = s.champ === id ? '👑 Champion!' : ord(place) + ' place'; sub = me.total + ' points'; }
+  else if (s.phase === 'matchEnd') { msg = me.inR ? '+' + me.gain : 'Match over'; sub = me.inR ? `${ord(me.grank)} this match · ${ord(place)} overall` : ''; heck = true; }
+  else if (!me.inR) { msg = 'Match in progress'; sub = "You're in the next one — heckle meanwhile"; heck = s.phase !== 'intro'; }
+  else if (s.phase === 'intro') { msg = `Match ${s.match} of ${s.matches}`; sub = 'Get your tray level'; }
+  else if (me.out) { msg = '💦 You spilled!'; sub = 'Heckle the survivors'; heck = true; }
+  else if (s.phase === 'rest') { msg = 'Next: ' + me.dare; sub = `Starts in ${sec} · ${hold.toLowerCase()}`; }
+  else { msg = me.dare; sub = me.done ? 'Done ✓ · keep it steady until the round ends' : `Round ${s.round} of ${s.rounds} · tap Done when finished`; }
+  $('done').hidden = !(s.phase === 'dare' && playing && !me.done);
+  if (Date.now() < flashUntil) sub = flashText;
+  $('msg').textContent = msg; $('sub').textContent = sub;
+  $('heck').style.display = heck ? 'grid' : 'none';
+  arena.style.display = heck ? 'none' : 'block';
+  const m = playing && s.phase !== 'matchEnd' ? me.meter : 0, bar = $('meter').firstElementChild;
+  bar.style.width = (m * 100) + '%'; bar.style.background = `hsl(${200 - 200 * m} 80% 55%)`;
+
+  if (me.out && !view.wasOut && navigator.vibrate) navigator.vibrate(400);
+  view.wasOut = me.out;
+}
+// ---- paused overlay ----
+{
+  const ov = document.createElement('div');
+  ov.textContent = '⏸ Paused';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:99;display:none;align-items:center;justify-content:center;background:rgba(18,50,74,.94);color:#fff;font-size:12vw;font-weight:900';
+  document.body.appendChild(ov);
+  const view0 = view;
+  view = s => { ov.style.display = s.paused ? 'flex' : 'none'; view0(s); };
+}
+</script>
+</body>
+</html>

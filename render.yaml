@@ -1,0 +1,9 @@
+# Render blueprint: one free web service that runs all the games.
+services:
+  - type: web
+    name: shack-night
+    runtime: node
+    plan: free
+    buildCommand: "echo no build step"
+    startCommand: node server.js
+    healthCheckPath: /

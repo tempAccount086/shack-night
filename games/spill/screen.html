@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Don't Spill</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; overflow: hidden; }
+  body { font-family: "Avenir Next", "Trebuchet MS", system-ui, sans-serif; background: #12324a; color: #fff; display: flex; }
+  #main { position: relative; flex: 1; overflow: hidden; background: linear-gradient(180deg, #ffb46b, #f6d58a); color: #3b2a10; display: flex; flex-direction: column; padding: 18px 26px; }
+  #timer { height: 10px; border-radius: 9px; background: rgba(0,0,0,.12); overflow: hidden; }
+  #timer i { display: block; height: 100%; width: 0; background: #ff5a3d; transition: width .1s linear; }
+  #label { margin-top: 12px; font-size: 2.6vh; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; opacity: .7; text-align: center; }
+  #dare { font-size: clamp(30px, 6.5vh, 84px); font-weight: 900; line-height: 1.1; text-align: center; min-height: 2.3em; display: flex; align-items: center; justify-content: center; }
+  #grid { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; align-content: start; overflow: hidden; }
+  .pc { background: rgba(255,255,255,.8); border-radius: 18px; padding: 10px 12px; text-align: center; transition: opacity .3s; }
+  .pc.out { opacity: .4; }
+  .pc.off { outline: 3px dashed rgba(0,0,0,.25); }
+  .pc .glass { font-size: 6vh; line-height: 1.1; transition: transform .12s linear; }
+  .pc .nm { font-weight: 800; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pc .mt { height: 12px; border-radius: 9px; background: rgba(0,0,0,.12); overflow: hidden; margin-top: 6px; }
+  .pc .mt i { display: block; height: 100%; width: 0; border-radius: 9px; transition: width .12s linear; }
+  .heckle { position: absolute; bottom: 0; font-size: 7vh; pointer-events: none; animation: rise 2.6s ease-out forwards; }
+  @keyframes rise { to { transform: translateY(-80vh) rotate(20deg); opacity: 0; } }
+  #card { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(18,50,74,.72); z-index: 5; }
+  #card > div { background: #fff; color: #12324a; border-radius: 28px; padding: 30px 48px; max-width: 86%; min-width: 46%; text-align: center; }
+  #card small { font-size: 2.2vh; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #ff7a3d; }
+  #card h1 { font-size: 8vh; line-height: 1.1; margin: 6px 0 12px; }
+  #card p { font-size: 3.2vh; line-height: 1.35; max-width: 26em; margin: 0 auto; }
+  #card .cols { display: flex; gap: 40px; text-align: left; margin-top: 10px; }
+  #card .cols > div { flex: 1; }
+  #card h3 { font-size: 2.4vh; text-transform: uppercase; letter-spacing: .1em; opacity: .6; margin-bottom: 6px; }
+  #card .r { display: flex; justify-content: space-between; gap: 18px; font-size: 3vh; font-weight: 800; padding: 3px 0; white-space: nowrap; }
+  aside { width: 300px; padding: 22px; display: flex; flex-direction: column; gap: 12px; background: #12324a; }
+  aside h2 { font-size: 30px; font-weight: 900; }
+  #qr { background: #fff; border-radius: 16px; padding: 10px; }
+  #qr img { width: 100%; display: block; image-rendering: pixelated; }
+  #url { font-size: 15px; word-break: break-all; opacity: .85; }
+  #cert { font-size: 13px; line-height: 1.35; background: rgba(255,255,255,.1); border-radius: 10px; padding: 8px 10px; }
+  #board { flex: 1; overflow: hidden; font-size: 18px; }
+  #board div { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,.12); }
+  #board i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 8px; }
+  button { font: inherit; font-weight: 900; font-size: 20px; padding: 14px; border: 0; border-radius: 14px; background: #ff7a3d; color: #fff; cursor: pointer; }
+  button:disabled { opacity: .4; }
+</style>
+</head>
+<body>
+<div id="main">
+  <div id="timer"><i></i></div>
+  <div id="label"></div>
+  <div id="dare"></div>
+  <div id="grid"></div>
+  <div id="card"><div></div></div>
+</div>
+<aside>
+  <h2>🍹 Don't Spill</h2>
+  <div id="qr"></div>
+  <div><b>Scan to join</b><div id="url"></div></div>
+  <div id="cert"></div>
+  <button id="start">▶ Start (space)</button>
+  <div id="board"></div>
+</aside>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const col = h => `hsl(${h} 78% 46%)`;
+const HECKLES = ['😂', '👏', '🍺', '🙈', '🔥', '💦'];
+
+let ac;
+const wake = () => { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); };
+function beep(f, d = .15, type = 'square', vol = .12, at = 0) {
+  if (!ac) return;
+  const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at;
+  o.type = type; o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + d);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d);
+}
+function splash() {
+  if (!ac) return;
+  const n = ac.sampleRate * .5, buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2;
+  const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf; g.gain.value = .4;
+  s.connect(g).connect(ac.destination); s.start();
+}
+
+const start = () => { wake(); fetch('start', { method: 'POST', body: '{}' }); };
+$('start').onclick = start;
+addEventListener('keydown', e => { if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); start(); } });
+addEventListener('pointerdown', wake);
+
+fetch('info').then(r => r.json()).then(({ url, secure }) => {
+  $('url').textContent = url;
+  $('cert').innerHTML = secure
+    ? 'Your phone will warn that the connection is not private. That is expected: tap <b>Advanced</b> or <b>Show details</b>, then <b>Proceed</b> or <b>visit this website</b>.'
+    : 'Running without HTTPS, so phones use touch mode (hold the drifting dot) instead of tilt.';
+  try { const q = qrcode(0, 'M'); q.addData(url); q.make(); $('qr').innerHTML = q.createImgTag(8, 8); }
+  catch { $('qr').innerHTML = '<p style="color:#12324a;padding:12px">Open the address below on your phone</p>'; }
+});
+
+const cards = new Map();
+let prev = { phase: '', sec: -1, outs: 0 }, lastHeckle = 0;
+
+function render(s) {
+  const idle = s.phase === 'lobby' || s.phase === 'final';
+  const R = idle ? s.players : s.players.filter(p => p.inR);
+  const n = s.players.filter(p => p.on).length, sec = Math.ceil(s.left / 1000);
+
+  $('timer').firstElementChild.style.width = s.span ? (100 * s.left / s.span) + '%' : '0';
+  let label = '', dare = '';
+  if (s.phase === 'lobby') { label = n ? `${n} tray${n > 1 ? 's' : ''} ready` : 'Scan the code to join 👉'; dare = 'Hold your phone flat like a tray of drinks'; }
+  else if (s.phase === 'rest') { label = `Next up · round ${s.round + 1} of ${s.rounds} · in ${sec}`; dare = 'Read your dare on your phone'; }
+  else if (s.phase === 'dare') { const alive = R.filter(p => !p.out); label = `Match ${s.match} of ${s.matches} · round ${s.round} of ${s.rounds} · wobble allowance ${s.tol}° · ${alive.filter(p => p.done).length} of ${alive.length} done`;
+    dare = s.waiting ? 'Everyone is done — host, press Next (N)' : 'Do your dare. Tap Done when finished.'; }
+  $('label').textContent = label; $('dare').textContent = dare;
+
+  const grid = $('grid'), seen = new Set();
+  for (const p of R) {
+    seen.add(p.id);
+    let el = cards.get(p.id);
+    if (!el) {
+      el = document.createElement('div');
+      el.innerHTML = '<div class="glass">🍹</div><div class="nm"></div><div class="mt"><i></i></div><div class="dr" style="font-size:1.7vh;line-height:1.25;margin-top:6px;opacity:.9"></div>';
+      grid.appendChild(el); cards.set(p.id, el);
+    }
+    const out = p.out && !idle;
+    el.className = 'pc' + (out ? ' out' : '') + (p.on ? '' : ' off');
+    el.children[0].textContent = out ? '💦' : '🍹';
+    el.children[0].style.transform = out ? '' : `rotate(${Math.sign(p.roll || 1) * Math.min(55, p.tilt * 1.6)}deg)`;
+    el.children[1].textContent = p.name; el.children[1].style.color = col(p.hue);
+    el.children[3].textContent = idle || out || s.phase === 'matchEnd' ? '' : (p.done && s.phase === 'dare' ? '✅ ' : '') + (p.dare || '');
+    const bar = el.children[2].firstElementChild, m = idle ? 0 : p.meter;
+    bar.style.width = (m * 100) + '%'; bar.style.background = `hsl(${200 - 200 * m} 80% 48%)`;
+  }
+  for (const [id, el] of cards) if (!seen.has(id)) { el.remove(); cards.delete(id); }
+
+  for (const h of s.heckles) {
+    if (h.n <= lastHeckle) continue;
+    lastHeckle = h.n;
+    const e = document.createElement('div'); e.className = 'heckle'; e.textContent = HECKLES[h.e];
+    e.style.left = (5 + Math.random() * 85) + '%';
+    $('main').appendChild(e); setTimeout(() => e.remove(), 2700);
+  }
+
+  const byTotal = [...s.players].sort((a, b) => b.total - a.total);
+  const rows = (list, fn) => list.slice(0, 8).map(p => `<div class="r" style="color:${col(p.hue)}"><span>${esc(p.name)}</span><span>${fn(p)}</span></div>`).join('');
+  let html = '';
+  if (s.phase === 'intro') {
+    html = `<small>Match ${s.match} of ${s.matches}</small><h1>Trays level!</h1><p>Do each dare without tilting your phone. Wobble too much and your meter fills. Fill it and you have spilled. Last tray standing wins.</p>`;
+  } else if (s.phase === 'matchEnd') {
+    const w = [...R].sort((a, b) => a.grank - b.grank);
+    html = `<small>Match ${s.match} of ${s.matches}</small><h1 style="color:${w[0] ? col(w[0].hue) : ''}">${w[0] ? esc(w[0].name) : ''} stayed dry</h1><div class="cols">
+      <div><h3>This match</h3>${rows(w, p => '+' + p.gain)}</div><div><h3>Overall</h3>${rows(byTotal, p => p.total)}</div></div>`;
+  } else if (s.phase === 'final') {
+    const c = s.players.find(p => p.id === s.champ);
+    html = `<small>Steadiest hands in the hostel</small><h1 style="color:${c ? col(c.hue) : ''}">👑 ${c ? esc(c.name) : ''}</h1><div class="cols"><div>${rows(byTotal, p => p.total)}</div></div><p style="margin-top:12px">Press space to play again</p>`;
+  }
+  $('card').style.display = html ? 'flex' : 'none';
+  if (html) $('card').firstElementChild.innerHTML = html;
+
+  $('start').disabled = !idle || !n;
+  $('board').innerHTML = byTotal.slice(0, 12).map(p =>
+    `<div><span><i style="background:${col(p.hue)}"></i>${esc(p.name)}</span><span>${p.wins ? '👑'.repeat(Math.min(p.wins, 3)) + ' ' : ''}${s.phase === 'lobby' ? '' : p.total}</span></div>`).join('');
+
+  const outs = idle ? 0 : R.filter(p => p.out).length;
+  if (outs > prev.outs) splash();
+  if (s.phase === 'rest' && sec !== prev.sec && sec <= 3) beep(440, .12);
+  if (s.phase === 'dare' && prev.phase !== 'dare') beep(880, .4);
+  if (s.phase === 'matchEnd' && prev.phase !== 'matchEnd') { beep(659, .15, 'triangle'); beep(880, .3, 'triangle', .15, .15); }
+  if (s.phase === 'final' && prev.phase !== 'final') [523, 659, 784, 1047].forEach((f, i) => beep(f, .25, 'triangle', .15, i * .13));
+  prev = { phase: s.phase, sec, outs };
+}
+
+new EventSource('events').onmessage = e => render(JSON.parse(e.data));
+// ---- pause and stop (buttons under Start, or keys P and Esc) ----
+{
+  const call = u => fetch(u, { method: 'POST', body: '{}' });
+  const mk = (fn) => { const b = document.createElement('button'); b.onclick = fn; b.style.background = '#2a5673'; $('start').after(b); return b; };
+  const stopB = mk(() => { if (confirm('Stop this game and go back to the lobby?')) call('stop'); });
+  const pauseB = mk(() => call('pause'));
+  stopB.textContent = '⏹ Stop (esc)';
+  const ov = document.createElement('div');
+  ov.textContent = '⏸ Paused';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;pointer-events:none;background:rgba(18,50,74,.8);color:#fff;font-size:14vh;font-weight:900';
+  document.body.appendChild(ov);
+  addEventListener('keydown', e => { if (e.code === 'KeyP') pauseB.click(); else if (e.code === 'Escape') stopB.click(); });
+  const render0 = render;
+  render = s => {
+    ov.style.display = s.paused ? 'flex' : 'none';
+    pauseB.textContent = s.paused ? '▶ Resume (P)' : '⏸ Pause (P)';
+    pauseB.disabled = stopB.disabled = s.phase === 'lobby';
+    render0(s);
+  };
+}
+// ---- host controls for rounds and matches ----
+{
+  const call = (u, o = {}) => fetch(u, { method: 'POST', body: JSON.stringify(o) });
+  const box = document.createElement('div');
+  box.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:15px';
+  box.innerHTML = '<button data-a="next" style="grid-column:1/3">⏭ Next (N)</button>' +
+    '<button data-a="auto"></button><button data-a="endmatch">End match</button>' +
+    '<div data-k="rounds" style="grid-column:1/3;display:flex;align-items:center;gap:8px"><button data-d="-1">−</button><span style="flex:1;text-align:center"></span><button data-d="1">+</button></div>' +
+    '<div data-k="matches" style="grid-column:1/3;display:flex;align-items:center;gap:8px"><button data-d="-1">−</button><span style="flex:1;text-align:center"></span><button data-d="1">+</button></div>';
+  box.querySelectorAll('button').forEach(b => { b.style.cssText += ';background:#2a5673;font-size:16px;padding:10px'; });
+  document.querySelector('aside').insertBefore(box, $('board'));
+  box.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.a === 'auto') call('set', { k: 'auto' });
+    else if (b.dataset.a) call(b.dataset.a);
+    else call('set', { k: b.parentElement.dataset.k, d: +b.dataset.d });
+  });
+  addEventListener('keydown', e => { if (e.code === 'KeyN') call('next'); });
+  const render1 = render;
+  render = s => {
+    box.querySelector('[data-a=auto]').textContent = s.auto ? 'Auto: on' : 'Auto: off';
+    box.querySelector('[data-k=rounds] span').textContent = s.rounds + ' rounds a match';
+    box.querySelector('[data-k=matches] span').textContent = s.matches + (s.matches === 1 ? ' match' : ' matches');
+    render1(s);
+  };
+}
+</script>
+</body>
+</html>
