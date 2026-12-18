@@ -199,7 +199,7 @@ function tick() {
         phase = 'rest'; phaseEnds = now + REST;
       }
     }
-  } else if (phase === 'matchEnd' && now >= phaseEnds && (auto || go)) {
+  } else if (phase === 'matchEnd' && now >= phaseEnds) {      // results always move on by themselves
     go = false;
     if (match >= MATCHES) {
       const top = [...players.values()].sort((a, b) => b.total - a.total)[0];
@@ -239,7 +239,7 @@ function broadcast(now) {
   const msg = 'data: ' + JSON.stringify({
     paused,
     phase, left: phase === 'lobby' ? 0 : Math.max(0, phaseEnds - now), span: phase === 'dare' && auto ? DARE : 0,
-    match, matches: MATCHES, rounds: MAX_ROUNDS, auto, waiting: !auto && !go && ((phase === 'dare' && allDone(inMatch())) || (phase === 'matchEnd' && now >= phaseEnds)), round: G.round, tol: phase === 'rest' || phase === 'intro' ? tolFor(G.round + 1) : G.tol,
+    match, matches: MATCHES, rounds: MAX_ROUNDS, auto, waiting: !auto && !go && phase === 'dare' && allDone(inMatch()), round: G.round, tol: phase === 'rest' || phase === 'intro' ? tolFor(G.round + 1) : G.tol,
     champ,
     heckles: heckles.map(h => ({ n: h.n, e: h.e, hue: h.hue })),
     players: [...players.values()].map(p => ({

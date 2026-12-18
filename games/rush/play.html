@@ -7,6 +7,7 @@
 <style>
   * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
   html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+  body { height: 100dvh; }   /* iPhone: stay above the browser's bottom bar */
   body { font-family: "Avenir Next", "Trebuchet MS", system-ui, sans-serif; background: #12324a; color: #fff; transition: background .25s;
     display: flex; flex-direction: column; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
   body.good { background: #1faa59; transition: none; }
@@ -48,12 +49,14 @@ let id;
 try { id = localStorage.getItem('shackId'); } catch {}
 if (!/^[a-z0-9]{6,24}$/.test(id || '')) { id = Math.random().toString(36).slice(2, 12).padEnd(8, '0'); try { localStorage.setItem('shackId', id); } catch {} }
 
+let lastMsg = Date.now();
+setInterval(() => { if (Date.now() - lastMsg > 5000) { lastMsg = Date.now(); joining = false; join(); } }, 1000);
 let es, joining = false, handKey = '', seen = { ok: 0, bad: 0, sh: 0 };
 async function join() {
   if (joining) return;
   joining = true;
   const r = await post('join', { id });
-  if (r.ok) { if (es) es.close(); es = new EventSource('events?id=' + id); es.onmessage = e => view(JSON.parse(e.data)); }
+  if (r.ok) { if (es) es.close(); es = new EventSource('events?id=' + id); es.onmessage = e => { lastMsg = Date.now(); view(JSON.parse(e.data)); }; }
   else if (r.status === 503) $('msg').textContent = 'Kitchen is full';
   else $('sub').textContent = 'Reconnecting…';
   setTimeout(() => { joining = false; }, 1500);

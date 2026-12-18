@@ -110,7 +110,7 @@ function render(s) {
   if (s.phase === 'lobby') { label = n ? `${n} tray${n > 1 ? 's' : ''} ready` : 'Scan the code to join 👉'; dare = 'Hold your phone flat like a tray of drinks'; }
   else if (s.phase === 'rest') { label = `Next up · round ${s.round + 1} of ${s.rounds} · in ${sec}`; dare = 'Read your dare on your phone'; }
   else if (s.phase === 'dare') { const alive = R.filter(p => !p.out); label = `Match ${s.match} of ${s.matches} · round ${s.round} of ${s.rounds} · wobble allowance ${s.tol}° · ${alive.filter(p => p.done).length} of ${alive.length} done`;
-    dare = s.waiting ? 'Everyone is done — host, press Next (N)' : 'Do your dare! Host: click a player to tick them off.'; }
+    dare = s.waiting ? 'Everyone is done — host, press Next (N)' : 'Do your dare! Host: click players to tick them off, then press Next (N)'; }
   $('label').textContent = label; $('dare').textContent = dare;
 
   const grid = $('grid'), seen = new Set();

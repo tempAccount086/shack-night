@@ -7,6 +7,7 @@
 <style>
   * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
   html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+  body { height: 100dvh; }   /* iPhone: stay above the browser's bottom bar */
   body { font-family: "Avenir Next", "Trebuchet MS", system-ui, sans-serif; background: #12324a; color: #fff;
     display: flex; flex-direction: column; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
   header { display: flex; align-items: center; gap: 10px; padding: 12px 16px; }
@@ -21,9 +22,10 @@
   #meter i { display: block; height: 100%; width: 0; border-radius: 9px; transition: width .12s linear; }
   #arena { flex: 1; margin: 12px 16px 16px; border-radius: 32px; background: #2a5673; position: relative; overflow: hidden; touch-action: none; transition: background .15s; }
   #arena.bad { background: #8a1f2d; }
-  #ring { position: absolute; left: 50%; top: 50%; border: 4px dashed rgba(255,255,255,.6); border-radius: 50%; transform: translate(-50%, -50%); }
+  #ring { position: absolute; left: 50%; top: 50%; width: 52vmin; height: 52vmin; max-width: 260px; max-height: 260px; border: 4px dashed rgba(255,255,255,.6); border-radius: 50%; transform: translate(-50%, -50%); }
   #bub { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px; border-radius: 50%; background: #ffd400; display: grid; place-items: center; font-size: 30px; }
   #tdot { position: absolute; width: 96px; height: 96px; margin: -48px; border-radius: 50%; background: #ffd400; display: grid; place-items: center; font-size: 40px; }
+  #dbg { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; font-size: 14px; font-weight: 700; opacity: .75; pointer-events: none; }
   #heck { flex: 1; margin: 12px 16px 16px; display: none; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
   #heck button { font-size: 15vw; border: 0; border-radius: 24px; background: #2a5673; touch-action: none; }
   #heck button:active { transform: scale(.94); }
@@ -40,7 +42,7 @@
 <header><div id="dot"></div><div id="name">Joining…</div><div id="pts"></div></header>
 <div id="say"><div id="msg"></div><div id="sub"></div></div>
 <div id="meter"><i></i></div>
-<div id="arena"><div id="ring"></div><div id="bub">🍹</div><div id="tdot" hidden>🍹</div></div>
+<div id="arena"><div id="ring"></div><div id="bub">🍹</div><div id="tdot" hidden>🍹</div><div id="dbg"></div></div>
 <div id="heck"></div>
 <button id="done" class="big" style="margin:0 16px 12px;background:#1faa59" hidden>✓ Done</button>
 <button id="start" class="big" hidden>▶ Start</button>
@@ -61,12 +63,14 @@ let id;
 try { id = localStorage.getItem('trayId'); } catch {}
 if (!/^[a-z0-9]{6,24}$/.test(id || '')) { id = Math.random().toString(36).slice(2, 12).padEnd(8, '0'); try { localStorage.setItem('trayId', id); } catch {} }
 
+let lastMsg = Date.now();
+setInterval(() => { if (Date.now() - lastMsg > 5000) { lastMsg = Date.now(); joining = false; join(); } }, 1000);
 let es, joining = false;
 async function join() {
   if (joining) return;
   joining = true;
   const r = await post('join', { id });
-  if (r.ok) { if (es) es.close(); es = new EventSource('events?id=' + id); es.onmessage = e => view(JSON.parse(e.data)); }
+  if (r.ok) { if (es) es.close(); es = new EventSource('events?id=' + id); es.onmessage = e => { lastMsg = Date.now(); view(JSON.parse(e.data)); }; }
   else if (r.status === 503) $('msg').textContent = 'Room is full';
   else $('sub').textContent = 'Reconnecting…';
   setTimeout(() => { joining = false; }, 1500);
@@ -121,7 +125,7 @@ let lock;
 async function keepAwake() { try { lock = await navigator.wakeLock.request('screen'); } catch {} }
 document.addEventListener('visibilitychange', () => { if (mode && document.visibilityState === 'visible') keepAwake(); });
 
-let flashUntil = 0, flashText = '';
+let flashUntil = 0, flashText = '', busy = false, busyAt = 0;
 function flash(t) { flashText = t; flashUntil = Date.now() + 3500; }
 
 // touch mode: keep a finger on a drifting dot
@@ -133,7 +137,7 @@ arena.addEventListener('pointermove', e => { if (finger && e.pointerId === finge
 for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) arena.addEventListener(ev, e => { if (finger && e.pointerId === finger.id) finger = null; });
 addEventListener('contextmenu', e => e.preventDefault());
 
-function frame(t) {
+function draw(t) {
   const dt = Math.min(0.1, (t - lastT) / 1000); lastT = t;
   const w = arena.clientWidth, h = arena.clientHeight, tol = S.tol || 20;
   if (mode === 'touch') {
@@ -146,20 +150,27 @@ function frame(t) {
     tiltS = tilt; winMax = Math.max(winMax, tilt);
     roll = finger ? Math.max(-45, Math.min(45, (finger.x - dx) / 3)) : 30;
     arena.classList.toggle('bad', active && tilt > tol);
+    $('dbg').textContent = 'touch mode · keep a finger on the drink';
   } else if (mode === 'tilt') {
-    const R = Math.min(w, h) * 0.24;                     // ring radius = the allowance
-    $('ring').style.width = $('ring').style.height = (2 * R) + 'px';
+    const R = $('ring').offsetWidth / 2 || 90;            // ring radius = the allowance
     const d = Math.min(Math.min(w, h) / 2 - 30, R * tiltS / tol);
     $('bub').style.transform = `translate(${bx * d}px, ${by * d}px)`;
     arena.classList.toggle('bad', active && tiltS > tol);
+    $('dbg').textContent = `tilt ${Math.round(tiltS)}° · allowed ${tol}°`;
   }
+}
+function frame(t) {                                       // one bad frame must never stop the tray
+  try { draw(t); } catch (e) { $('dbg').textContent = 'Error: ' + e.message; }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+addEventListener('error', e => { $('dbg').textContent = 'Error: ' + e.message; });
 
 setInterval(() => {                                       // about 9 updates a second
   if (!mode || !active) return;
-  post('tilt', { id, t: +winMax.toFixed(1), r: Math.round(roll) });
+  if (busy && Date.now() - busyAt < 1000) return;         // never let slow requests pile up
+  busy = true; busyAt = Date.now();
+  fetch('tilt', { method: 'POST', body: JSON.stringify({ id, t: +winMax.toFixed(1), r: Math.round(roll) }) }).catch(() => {}).finally(() => { busy = false; });
   winMax = tiltS;
 }, 110);
 
