@@ -166,7 +166,7 @@ setInterval(() => {                                       // about 9 updates a s
 $('heck').innerHTML = HECKLES.map((e, i) => `<button data-e="${i}">${e}</button>`).join('');
 $('heck').addEventListener('pointerdown', e => { const b = e.target.closest('button'); if (b) { e.preventDefault(); post('heckle', { id, e: +b.dataset.e }); } });
 $('start').onclick = () => post('start', {});
-$('done').addEventListener('pointerdown', e => { e.preventDefault(); post('done', { id }); });
+
 $('name').onclick = () => {
   const n = prompt('Name your tray (14 letters max)');
   if (n && n.trim()) post('name', { id, name: n });
@@ -196,8 +196,8 @@ function view(s) {
   else if (s.phase === 'intro') { msg = `Match ${s.match} of ${s.matches}`; sub = 'Get your tray level'; }
   else if (me.out) { msg = '💦 You spilled!'; sub = 'Heckle the survivors'; heck = true; }
   else if (s.phase === 'rest') { msg = 'Next: ' + me.dare; sub = `Starts in ${sec} · ${hold.toLowerCase()}`; }
-  else { msg = me.dare; sub = me.done ? 'Done ✓ · keep it steady until the round ends' : `Round ${s.round} of ${s.rounds} · tap Done when finished`; }
-  $('done').hidden = !(s.phase === 'dare' && playing && !me.done);
+  else { msg = me.dare; sub = me.done ? 'The host ticked you off ✓ · keep it steady until the round ends' : `Round ${s.round} of ${s.rounds} · the host ticks you off when you finish`; }
+
   if (Date.now() < flashUntil) sub = flashText;
   $('msg').textContent = msg; $('sub').textContent = sub;
   $('heck').style.display = heck ? 'grid' : 'none';

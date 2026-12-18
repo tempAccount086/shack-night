@@ -22,6 +22,7 @@ let MAX_ROUNDS = 10;                     // rounds per match (host can change it
 let auto = false, go = false;            // auto off: a round only ends when the host presses Next
 const tolFor = round => Math.round(20 - 14 * Math.min(1, (round - 1) / Math.max(1, MAX_ROUNDS - 1)));   // wobble allowance: 20 degrees down to 6 by the last round
 const FILL = 0.5;                        // meter per second when 10 degrees over the allowance
+const SKIP = 0.35;                        // meter added when the host has not ticked your dare by the end of the round
 const DECAY = 0.04, REST_RECOVER = 0.15; // meter recovered per steady second / per breather
 const ADJ = ['Sleepy', 'Spicy', 'Salty', 'Sunny', 'Sneaky', 'Dizzy', 'Funky', 'Lazy', 'Cheeky', 'Wobbly', 'Zesty', 'Breezy'];
 const NOUN = ['Kokum', 'Poi', 'Cashew', 'Coconut', 'Bebinca', 'Mango', 'Prawn', 'Chilli', 'Papaya', 'Jackfruit', 'Toddy', 'Feni'];
@@ -191,9 +192,10 @@ function tick() {
     if (R.filter(p => !p.out).length <= (R.length > 1 ? 1 : 0)) endMatch(now);
     else if (go || (auto && (allDone(R) || now >= phaseEnds))) {      // Auto off: only the host's Next ends a round
       go = false;
-      if (G.round >= MAX_ROUNDS) endMatch(now);
+      for (const p of R) if (!p.out && !p.done) { p.meter += SKIP; if (p.meter >= 1) { p.meter = 1; p.out = now; } }   // dare not done: penalty
+      if (G.round >= MAX_ROUNDS || R.filter(p => !p.out).length <= (R.length > 1 ? 1 : 0)) endMatch(now);
       else {
-        for (const p of R) if (!p.out) p.meter = Math.max(0, p.meter - REST_RECOVER);
+        for (const p of R) if (!p.out && p.done) p.meter = Math.max(0, p.meter - REST_RECOVER);
         phase = 'rest'; phaseEnds = now + REST;
       }
     }
@@ -306,6 +308,11 @@ async function handle(req, res) {
       else if (phase !== 'lobby') { phaseEnds = now; go = phase === 'matchEnd'; }
       return json(res, { ok: true });
     }
+    if (url.pathname === '/mark') {            // host ticks (or unticks) a player's dare
+      const t = players.get(cleanId(b.pid));
+      if (t && phase === 'dare' && t.inR && !t.out) t.done = !t.done;
+      return json(res, { ok: true });
+    }
     if (url.pathname === '/endmatch') { if (phase === 'rest' || phase === 'dare') endMatch(now); return json(res, { ok: true }); }
     if (url.pathname === '/set') {
       const d = b.d > 0 ? 1 : -1;
@@ -339,7 +346,6 @@ async function handle(req, res) {
       }
       return json(res, { ok: true });
     }
-    if (url.pathname === '/done') { if (phase === 'dare' && p.inR && !p.out) p.done = true; return json(res, { ok: true }); }
     if (url.pathname === '/heckle') { heckle(p, b.e | 0, now); return json(res, { ok: true }); }
   }
   res.writeHead(404); res.end();

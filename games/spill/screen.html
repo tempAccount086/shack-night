@@ -110,7 +110,7 @@ function render(s) {
   if (s.phase === 'lobby') { label = n ? `${n} tray${n > 1 ? 's' : ''} ready` : 'Scan the code to join 👉'; dare = 'Hold your phone flat like a tray of drinks'; }
   else if (s.phase === 'rest') { label = `Next up · round ${s.round + 1} of ${s.rounds} · in ${sec}`; dare = 'Read your dare on your phone'; }
   else if (s.phase === 'dare') { const alive = R.filter(p => !p.out); label = `Match ${s.match} of ${s.matches} · round ${s.round} of ${s.rounds} · wobble allowance ${s.tol}° · ${alive.filter(p => p.done).length} of ${alive.length} done`;
-    dare = s.waiting ? 'Everyone is done — host, press Next (N)' : 'Do your dare. Tap Done when finished.'; }
+    dare = s.waiting ? 'Everyone is done — host, press Next (N)' : 'Do your dare! Host: click a player to tick them off.'; }
   $('label').textContent = label; $('dare').textContent = dare;
 
   const grid = $('grid'), seen = new Set();
@@ -120,6 +120,8 @@ function render(s) {
     if (!el) {
       el = document.createElement('div');
       el.innerHTML = '<div class="glass">🍹</div><div class="nm"></div><div class="mt"><i></i></div><div class="dr" style="font-size:1.7vh;line-height:1.25;margin-top:6px;opacity:.9"></div>';
+      el.style.cursor = 'pointer'; el.title = 'Click to tick this dare as done';
+      el.onclick = () => fetch('mark', { method: 'POST', body: JSON.stringify({ pid: p.id }) });
       grid.appendChild(el); cards.set(p.id, el);
     }
     const out = p.out && !idle;
